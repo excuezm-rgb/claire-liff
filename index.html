@@ -178,7 +178,7 @@ $("submit").onclick = async ()=>{
     }
   }catch(e){
     $("demo").style.display="block";
-    setStatus("LIFF 初始化失敗，目前為預覽模式。", true);
+    setStatus("LIFF 初始化失敗，目前為預覽模式。錯誤："+(e.code||"")+" "+(e.message||e), true);
   }
 })();
 </script>
