@@ -163,7 +163,7 @@ $("submit").onclick = async ()=>{
     await liff.init({liffId: LIFF_ID});
     liffReady = true;
     inClient = liff.isInClient();
-    setStatus("診斷：inClient="+inClient+"，loggedIn="+liff.isLoggedIn()+"，context="+(liff.getContext()&&liff.getContext().type)); if(!inClient){ $("demo").style.display="block"; }
+    if(!inClient){ $("demo").style.display="block"; }
     if(liff.isLoggedIn()){
       try{
         const p = await liff.getProfile();   // 需 profile scope
