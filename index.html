@@ -156,7 +156,7 @@ $("submit").onclick = async ()=>{
 
 /* LIFF 初始化：失敗或未設定時維持預覽模式，表單仍可操作 */
 (async ()=>{
-  if(LIFF_ID==="2013281645-X3ZZ3XV4" || typeof liff==="undefined"){
+  if(LIFF_ID.startsWith("REPLACE") || typeof liff==="undefined"){
     $("demo").style.display="block"; return;
   }
   try{
