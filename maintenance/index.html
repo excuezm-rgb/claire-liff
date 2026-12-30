@@ -54,7 +54,7 @@
 <main>
   <h1>維修保養申請</h1>
   <p class="sub">維修與預約保養都在這裡申請。送出後會以您的名義傳訊息給 Claire，等候核准安排；核准後會通知您廠商與時間區間，實際進廠時間再由您與廠商自行協調。</p>
-  <div class="demo" id="demo">目前是預覽模式（尚未填入 LIFF ID，或不是從 Claire 聊天室開啟）：可以操作表單，送出時會顯示將傳送的訊息內容，不會真的送出。</div>
+  <div class="demo" id="demo">目前是預覽模式（不是從 Claire 聊天室開啟）：可以操作表單，送出時會顯示將傳送的訊息內容，不會真的送出。</div>
 
   <section class="card">
     <label>是否為緊急狀況？</label>
@@ -114,7 +114,7 @@
       <label class="check"><input type="checkbox" value="其他">其他</label>
     </div>
     <div id="otherWrap" style="display:none">
-      <label class="mt" for="otherText">其他狀況說明</label>
+      <label class="mt" for="otherText">其他狀況說明<span class="req">必須</span></label>
       <input id="otherText" type="text" placeholder="請說明異常狀況">
     </div>
     <label class="mt" for="onset">何時開始？<span class="req">必須</span></label>
@@ -124,8 +124,10 @@
       <label class="opt"><input type="radio" name="worse" value="是"><span><b>是，越來越嚴重</b></span></label>
       <label class="opt"><input type="radio" name="worse" value="否"><span><b>否，差不多</b></span></label>
     </div>
-    <label class="mt" for="repLocation">目前車輛位置<span class="req">必須</span></label>
-    <input id="repLocation" type="text" placeholder="例如：竹科廠區停車場">
+    <div id="repLocationWrap">
+      <label class="mt" for="repLocation">目前車輛位置<span class="req">必須</span></label>
+      <input id="repLocation" type="text" placeholder="例如：竹科廠區停車場">
+    </div>
     <label class="mt" for="repNote">補充說明（選填）</label>
     <textarea id="repNote" placeholder="其他想讓主管知道的狀況"></textarea>
   </section>
@@ -237,9 +239,13 @@ function valid(){
     return !!(val("onset") && radio("worse") && (isEmergency() ? val("emgLocation") : val("repLocation")));
   }
   if(d === "maintenance"){
-    if(!$("lastUnknown").checked && !val("lastKm") && !val("lastDate")) return false;
+    /* 上次保養里程／日期選填（可勾不清楚），不作隱藏必填 */
     if(!val("nowKm") || !val("wishStart") || !val("wishEnd")) return false;
-    return val("wishEnd") >= val("wishStart");
+    if(Number(val("nowKm")) < 0) return false;
+    if(val("lastKm") && Number(val("lastKm")) < 0) return false;
+    const t = new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Taipei"}));
+    const today = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+    return val("wishStart") >= today && val("wishEnd") >= val("wishStart");
   }
   /* 無法行駛：上方已檢查拖吊／位置／狀況，齊全即可送出 */
   return d === "unable";
@@ -261,6 +267,8 @@ function render(){
   });
   $("otherWrap").style.display =
     document.querySelector('#symptoms input[value="其他"]').checked ? "block" : "none";
+  /* 緊急時位置已在上方緊急欄位填寫，異常面板不再重複要求 */
+  $("repLocationWrap").style.display = isEmergency() ? "none" : "block";
   const unknown = $("lastUnknown").checked;
   $("lastKm").disabled = unknown;
   $("lastDate").disabled = unknown;
