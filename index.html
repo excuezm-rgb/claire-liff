@@ -33,6 +33,7 @@
   #status{font-size:14px;line-height:1.6;margin-top:10px;white-space:pre-wrap}
   #status.err{color:var(--danger)}
   #preview{display:none;background:#f2f2f2;border:1px solid #111;border-radius:4px;padding:12px;font-size:14px;white-space:pre-wrap;line-height:1.7;margin-top:10px}
+  .req{color:var(--danger);font-size:13px;font-weight:700;margin-left:6px}
   .demo{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:4px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px;display:none}
 </style>
 </head>
@@ -40,15 +41,16 @@
 <main>
   <h1>不能排班申請</h1>
   <p class="sub">只能申請<b>下個月</b>的日期，不需要寫原因。送出後會以您的名義傳訊息給 Claire，主管確認後會再回覆您是否批准。</p>
-  <div class="demo" id="demo">目前是預覽模式（尚未填入 LIFF ID，或不是從 Claire 聊天室開啟）：可以操作表單，送出時會顯示將傳送的訊息內容，不會真的送出。</div>
+  <div class="demo" id="demo">目前是預覽模式（不是從 Claire 聊天室開啟）：可以操作表單，送出時會顯示將傳送的訊息內容，不會真的送出。</div>
 
   <section class="card">
-    <label for="name">姓名（請填本名）</label>
+    <label for="name">姓名（請填本名）<span class="req">必須</span></label>
     <input id="name" type="text" autocomplete="name" placeholder="例如：王小明">
     <p class="hint" id="nameHint">會先帶入您的 LINE 顯示名稱；如果顯示名稱不是本名，請改成本名，主管才知道是誰。</p>
   </section>
 
   <section class="card">
+    <label>不能排班日期（可多選）<span class="req">必須</span></label>
     <div class="month" id="monthTitle"></div>
     <div class="week"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
     <div class="days" id="days"></div>
@@ -128,6 +130,7 @@ render();
 function setStatus(t, err){ $("status").textContent=t; $("status").className=err?"err":""; }
 
 $("copyBtn").onclick = async ()=>{
+  if($("submit").disabled){ setStatus("請先把必填欄位填完，再複製。", true); return; }
   try{ await navigator.clipboard.writeText(messageText());
     setStatus("已複製。請回到 Claire 聊天室貼上送出。");
   }catch(e){ setStatus("複製失敗，請長按上方內容手動複製。", true); }
