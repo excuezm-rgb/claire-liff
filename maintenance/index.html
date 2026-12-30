@@ -42,6 +42,8 @@
   #status{font-size:14px;line-height:1.6;margin-top:10px;white-space:pre-wrap}
   #status.err{color:var(--danger)}
   #preview{display:block;background:#f3f4f6;border-radius:10px;padding:12px;font-size:14px;white-space:pre-wrap;line-height:1.7;margin-top:10px}
+  #emergencyOpt.sel{border-color:var(--danger);background:#fef2f2}
+  #emergencyOpt input{accent-color:var(--danger)}
   .demo{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px;display:none}
 </style>
 </head>
@@ -50,6 +52,20 @@
   <h1>維修保養申請</h1>
   <p class="sub">維修與預約保養都在這裡申請。送出後會以您的名義傳訊息給 Claire，等候核准安排；核准後會通知您廠商與時間區間，實際進廠時間再由您與廠商自行協調。</p>
   <div class="demo" id="demo">目前是預覽模式（尚未填入 LIFF ID，或不是從 Claire 聊天室開啟）：可以操作表單，送出時會顯示將傳送的訊息內容，不會真的送出。</div>
+
+  <section class="card">
+    <label>是否為緊急狀況？</label>
+    <div class="opts">
+      <label class="opt" id="emergencyOpt"><input type="checkbox" id="isEmergency"><span><b>緊急狀況</b><span>路上拋錨、需要立刻處理（不是緊急請不要勾選）</span></span></label>
+    </div>
+  </section>
+
+  <div class="emergency" id="emergencyBox">
+    <h2>先打電話，再填表</h2>
+    <p>緊急狀況請<b>先打電話</b>說明位置與狀況，打完再回來把表單填完送出，留下紀錄。</p>
+    <a class="call" href="tel:+886963522768">打給 Paul：0963-522768</a>
+    <a class="call" href="tel:+886987987005">打給彭家緯組長：0987-987005</a>
+  </div>
 
   <section class="card">
     <label for="name">姓名（請填本名，與班表一致）</label>
@@ -64,20 +80,13 @@
   <section class="card">
     <label>現在能不能開？</label>
     <div class="opts" id="driveOpts">
-      <label class="opt"><input type="radio" name="drive" value="emergency"><span><b>無法行駛</b><span>車開不動或不能再開</span></span></label>
+      <label class="opt"><input type="radio" name="drive" value="unable"><span><b>無法行駛</b><span>車開不動或不能再開</span></span></label>
       <label class="opt"><input type="radio" name="drive" value="repair"><span><b>能開，但有異常</b><span>有異音、漏油、燈號等狀況</span></span></label>
       <label class="opt"><input type="radio" name="drive" value="maintenance"><span><b>只是到期保養／想預約</b><span>車況正常，安排定期保養</span></span></label>
     </div>
   </section>
 
-  <div class="emergency" id="emergencyBox">
-    <h2>先打電話，再填表</h2>
-    <p>無法行駛請<b>先打電話</b>說明位置與狀況，打完再回來把表單填完送出，留下紀錄。</p>
-    <a class="call" href="tel:+886963522768">打給 Paul：0963-522768</a>
-    <a class="call" href="tel:+886987987005">打給彭家緯組長：0987-987005</a>
-  </div>
-
-  <section class="card panel" id="panel-emergency">
+  <section class="card panel" id="panel-unable">
     <label>是否需要拖吊？</label>
     <div class="opts" id="towOpts">
       <label class="opt"><input type="radio" name="tow" value="需要"><span><b>需要拖吊</b></span></label>
@@ -164,9 +173,16 @@ function symptoms(){
     el.value === "其他" && val("otherText") ? `其他（${val("otherText")}）` : el.value);
 }
 
+function isEmergency(){ return $("isEmergency").checked; }
 function classify(){
   const d = radio("drive");
-  return d === "emergency" ? "緊急" : d === "repair" ? "維修" : d === "maintenance" ? "保養" : "";
+  if(!d) return "";
+  if(isEmergency()) return "緊急";
+  return d === "maintenance" ? "保養" : "維修";
+}
+function driveText(){
+  const d = radio("drive");
+  return d === "unable" ? "無法行駛" : d === "repair" ? "能開，但有異常" : d === "maintenance" ? "只是到期保養／想預約" : "";
 }
 
 function messageText(){
@@ -176,17 +192,21 @@ function messageText(){
     `車號--${val("plate").toUpperCase()}`,
     `電話--${val("phone")}`,
     `類型--${type}`];
-  if(type === "緊急"){
+  if(isEmergency()) lines.push("緊急--是");
+  lines.push(`能否行駛--${driveText()}`);
+  const d = radio("drive");
+  if(isEmergency() || d === "unable"){
     lines.push(`需要拖吊--${radio("tow")}`);
     lines.push(`車輛位置--${val("emgLocation")}`);
     lines.push(`狀況--${val("emgDesc")}`);
-  } else if(type === "維修"){
-    lines.push(`狀況--${symptoms().join("、")}`);
+  }
+  if(d === "repair"){
+    lines.push(`異常狀況--${symptoms().join("、")}`);
     lines.push(`開始時間--${val("onset")}`);
     lines.push(`越來越嚴重--${radio("worse")}`);
-    lines.push(`車輛位置--${val("repLocation")}`);
+    if(!isEmergency()) lines.push(`車輛位置--${val("repLocation")}`);
     if(val("repNote")) lines.push(`補充--${val("repNote")}`);
-  } else if(type === "保養"){
+  } else if(d === "maintenance"){
     if($("lastUnknown").checked){
       lines.push("上次保養--不清楚");
     } else {
@@ -202,15 +222,18 @@ function messageText(){
 
 function valid(){
   if(!val("name") || !val("plate") || !val("phone")) return false;
-  const type = classify();
-  if(type === "緊急") return !!(radio("tow") && val("emgLocation") && val("emgDesc"));
-  if(type === "維修"){
+  const d = radio("drive");
+  if(!d) return false;
+  if(isEmergency() || d === "unable"){
+    if(!(radio("tow") && val("emgLocation") && val("emgDesc"))) return false;
+  }
+  if(d === "repair"){
     const s = symptoms();
     if(!s.length) return false;
     if(s.some(x => x === "其他") && !val("otherText")) return false;
-    return !!(val("onset") && radio("worse") && val("repLocation"));
+    return !!(val("onset") && radio("worse") && (isEmergency() ? val("emgLocation") : val("repLocation")));
   }
-  if(type === "保養"){
+  if(d === "maintenance"){
     if(!$("lastUnknown").checked && !val("lastKm") && !val("lastDate")) return false;
     if(!val("nowKm") || !val("wishStart") || !val("wishEnd")) return false;
     return val("wishEnd") >= val("wishStart");
@@ -220,10 +243,10 @@ function valid(){
 
 function render(){
   const d = radio("drive");
-  $("emergencyBox").style.display = d === "emergency" ? "block" : "none";
-  for(const k of ["emergency","repair","maintenance"]){
-    $("panel-"+k).style.display = d === k ? "block" : "none";
-  }
+  $("emergencyBox").style.display = isEmergency() ? "block" : "none";
+  $("panel-unable").style.display = (isEmergency() || d === "unable") ? "block" : "none";
+  $("panel-repair").style.display = d === "repair" ? "block" : "none";
+  $("panel-maintenance").style.display = d === "maintenance" ? "block" : "none";
   document.querySelectorAll(".opt").forEach(el => {
     const input = el.querySelector("input");
     el.classList.toggle("sel", !!(input && input.checked));
