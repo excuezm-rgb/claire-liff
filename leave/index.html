@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>請假申請｜Claire</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  :root{--accent:#06c755;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--bg:#f7f8f7;--card:#fff;--danger:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:520px;margin:0 auto;padding:20px 16px 110px}
+  h1{font-size:22px;margin:4px 0 6px}
+  .sub{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  label{display:block;font-weight:600;font-size:15px;margin:0 0 8px}
+  label.mt{margin-top:16px}
+  input[type=text],input[type=date],input[type=month],textarea{width:100%;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;font-family:inherit;background:#fff}
+  textarea{min-height:72px;resize:vertical}
+  .hint{color:var(--muted);font-size:13px;line-height:1.6;margin-top:8px}
+  .checks{display:flex;flex-wrap:wrap;gap:8px}
+  .check{border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:15px;cursor:pointer;background:#fff}
+  .check input{display:none}
+  .check.sel{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .warn{background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.7;margin-top:12px}
+  .warn b{color:var(--danger)}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .bar .inner{max-width:520px;margin:0 auto}
+  button.primary{width:100%;background:var(--accent);color:#fff;border:0;border-radius:12px;font-size:17px;font-weight:700;padding:15px;cursor:pointer}
+  button.primary:disabled{background:#c9d1cb;cursor:default}
+  button.ghost{width:100%;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;font-size:15px;padding:12px;cursor:pointer;margin-top:10px}
+  #status{font-size:14px;line-height:1.6;margin-top:10px;white-space:pre-wrap}
+  #status.err{color:var(--danger)}
+  #preview{display:block;background:#f3f4f6;border-radius:10px;padding:12px;font-size:14px;white-space:pre-wrap;line-height:1.7;margin-top:10px}
+  .demo{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px;display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>請假申請</h1>
+  <p class="sub">送出後會以您的名義傳訊息給 Claire，主管確認後會再回覆您是否批准。換班不屬於請假，請用「不能排班」申請。</p>
+  <div class="demo" id="demo">目前是預覽模式（尚未填入 LIFF ID，或不是從 Claire 聊天室開啟）：可以操作表單，送出時會顯示將傳送的訊息內容，不會真的送出。</div>
+
+  <section class="card">
+    <label for="name">姓名（請填本名，與班表一致）</label>
+    <input id="name" type="text" autocomplete="name" placeholder="例如：劉安嘉">
+    <p class="hint" id="nameHint">會先帶入您的 LINE 顯示名稱；如果顯示名稱不是本名，請改成本名，主管才知道是誰。</p>
+
+    <label class="mt">請假類型</label>
+    <div class="checks" id="types">
+      <label class="check"><input type="radio" name="type" value="特休">特休</label>
+      <label class="check"><input type="radio" name="type" value="病假">病假</label>
+      <label class="check"><input type="radio" name="type" value="事假">事假</label>
+      <label class="check"><input type="radio" name="type" value="其他">其他</label>
+    </div>
+
+    <label class="mt">請假期間</label>
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="wholeMonth">一個月正班（整月請假）</label>
+    </div>
+    <div id="rangeWrap" style="margin-top:12px">
+      <div class="row">
+        <input id="start" type="date" aria-label="請假開始日期">
+        <input id="end" type="date" aria-label="請假結束日期">
+      </div>
+      <p class="hint">左邊是開始日期，右邊是結束日期；只請一天的話，兩邊選同一天。</p>
+    </div>
+    <div id="monthWrap" style="display:none;margin-top:12px">
+      <input id="month" type="month" aria-label="請假月份">
+      <p class="hint">整個月請假請選月份，不用逐日申請。</p>
+    </div>
+
+    <label class="mt" for="reason">原因（選填）</label>
+    <textarea id="reason" placeholder="想補充的原因，沒有也可以不填"></textarea>
+  </section>
+
+  <section class="card">
+    <label>送出內容確認</label>
+    <div id="preview">填好上方欄位後，這裡會顯示將傳給 Claire 的訊息。請確認無誤再送出。</div>
+    <div class="warn"><b>提醒：</b>24 小時內的緊急請假，請直接聯絡彭家緯組長，不要只送表單等回覆。</div>
+    <div id="status"></div>
+    <button class="ghost" id="copyBtn" type="button">複製申請文字（無法自動送出時用）</button>
+  </section>
+</main>
+
+<div class="bar"><div class="inner">
+  <button class="primary" id="submit" type="button" disabled>送出申請</button>
+</div></div>
+
+<script>
+"use strict";
+/* ===== 設定：LIFF app 建立後只需改這一行（LIFF ID 不是密鑰，可公開） ===== */
+const LIFF_ID = "REPLACE_WITH_LIFF_ID";
+
+const $ = id => document.getElementById(id);
+let liffReady = false, inClient = false;
+const val = id => $(id).value.trim();
+const type = () => { const el = document.querySelector('input[name="type"]:checked'); return el ? el.value : ""; };
+
+function periodText(){
+  if($("wholeMonth").checked) return val("month") ? `${val("month")} 一個月正班` : "";
+  if(val("start") && val("end")){
+    return val("start") === val("end") ? val("start") : `${val("start")}～${val("end")}`;
+  }
+  return "";
+}
+
+function messageText(){
+  const lines = ["**請假申請**",
+    `姓名--${val("name")}`,
+    `類型--${type()}`,
+    `日期--${periodText()}`];
+  if(val("reason")) lines.push(`原因--${val("reason")}`);
+  return lines.join("\n");
+}
+
+function valid(){
+  if(!val("name") || !type()) return false;
+  if($("wholeMonth").checked) return !!val("month");
+  return !!(val("start") && val("end") && val("end") >= val("start"));
+}
+
+function render(){
+  const whole = $("wholeMonth").checked;
+  $("rangeWrap").style.display = whole ? "none" : "block";
+  $("monthWrap").style.display = whole ? "block" : "none";
+  document.querySelectorAll(".check").forEach(el => {
+    const input = el.querySelector("input");
+    el.classList.toggle("sel", !!(input && input.checked));
+  });
+  const ok = valid();
+  $("submit").disabled = !ok;
+  $("preview").textContent = ok ? messageText()
+    : "填好上方欄位後，這裡會顯示將傳給 Claire 的訊息。請確認無誤再送出。";
+}
+
+document.querySelectorAll("input, textarea").forEach(el => {
+  el.addEventListener("input", render);
+  el.addEventListener("change", render);
+});
+render();
+
+function setStatus(t, err){ $("status").textContent = t; $("status").className = err ? "err" : ""; }
+
+$("copyBtn").onclick = async () => {
+  if(!valid()){ setStatus("請先把必填欄位填完，再複製。", true); return; }
+  try{ await navigator.clipboard.writeText(messageText());
+    setStatus("已複製。請回到 Claire 聊天室貼上送出。");
+  }catch(e){ setStatus("複製失敗，請長按上方內容手動複製。", true); }
+};
+
+$("submit").onclick = async () => {
+  const text = messageText();
+  if(!liffReady || !inClient){
+    setStatus("預覽模式：正式版會把上方訊息以您的名義送到 Claire 聊天室。\n現在可先用「複製申請文字」貼回聊天室。");
+    return;
+  }
+  $("submit").disabled = true; setStatus("送出中…");
+  try{
+    await liff.sendMessages([{type:"text", text}]);
+    setStatus("已送出，主管確認後會回覆您。");
+    setTimeout(() => liff.closeWindow(), 1200);
+  }catch(e){
+    setStatus("自動送出失敗（"+(e.code||e.message||e)+"）。\n請改用下方「複製申請文字」，貼回 Claire 聊天室送出；或從 Claire 聊天室的選單重新開啟表單。", true);
+    $("submit").disabled = false;
+  }
+};
+
+/* LIFF 初始化：失敗或未設定時維持預覽模式，表單仍可操作 */
+(async () => {
+  if(LIFF_ID.startsWith("REPLACE") || typeof liff === "undefined"){
+    $("demo").style.display = "block"; return;
+  }
+  try{
+    await liff.init({liffId: LIFF_ID});
+    liffReady = true;
+    inClient = liff.isInClient();
+    if(!inClient){ $("demo").style.display = "block"; }
+    if(liff.isLoggedIn()){
+      try{
+        const p = await liff.getProfile();
+        if(p && p.displayName && !$("name").value){
+          $("name").value = p.displayName;
+          $("nameHint").textContent = `已帶入 LINE 顯示名稱「${p.displayName}」。如果這不是本名，請改成本名，主管才知道是誰。`;
+          render();
+        }
+      }catch(e){ /* profile 取得失敗不阻擋填表 */ }
+    } else if(inClient){
+      liff.login();
+    }
+  }catch(e){
+    $("demo").style.display = "block";
+    setStatus("LIFF 初始化失敗，目前為預覽模式。", true);
+  }
+})();
+</script>
+</body>
+</html>
