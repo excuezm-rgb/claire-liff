@@ -47,6 +47,13 @@
   #emergencyOpt.sel{border-color:var(--danger);background:#fee2e2}
   #emergencyOpt input{accent-color:var(--danger)}
   .req{color:var(--danger);font-size:13px;font-weight:700;margin-left:6px}
+  .plate-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .plate-chip{display:inline-flex;align-items:center;border:1.5px solid var(--accent);background:#fff7ed;border-radius:999px;overflow:hidden}
+  .plate-chip.sel{background:var(--accent)}
+  .plate-chip.sel .plate-main,.plate-chip.sel .plate-del{color:#fff}
+  .plate-main{background:none;border:0;color:#9a3412;padding:9px 4px 9px 16px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+  .plate-del{background:none;border:0;color:#c2410c;padding:9px 12px 9px 4px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;line-height:1}
+  .preview-plate{background:#ffedd5;color:#9a3412;font-weight:800;font-size:16px;padding:1px 6px;border-radius:6px}
   .demo{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px;display:none}
 </style>
 </head>
@@ -76,6 +83,8 @@
     <p class="hint" id="nameHint">會先帶入上次填寫的姓名，沒有紀錄時帶入 LINE 顯示名稱；請確認是本名，不是本名請改成本名。</p>
     <label class="mt" for="plate">車號<span class="req">必須</span></label>
     <input id="plate" type="text" placeholder="例如：543-JD" autocapitalize="characters">
+    <div class="plate-chips" id="plateChips" style="display:none"></div>
+    <p class="hint" id="plateHint">請點選上方歷史車號，或輸入本次車輛車號；送出前請確認車號無誤。</p>
     <label class="mt" for="phone">聯絡電話<span class="req">必須</span></label>
     <input id="phone" type="tel" autocomplete="tel" placeholder="例如：0912-345678">
     <p class="hint" id="savedHint" style="display:none"></p>
@@ -175,12 +184,58 @@ let liffReady = false, inClient = false;
    清除快取會消失，不保證永久。開頁優先帶入上次姓名，沒有才帶 LINE 顯示名稱 */
 const store = {
   get(k){ try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } },
-  set(k, v){ try{ if(v) localStorage.setItem(k, v); }catch(e){} }
+  set(k, v){ try{ if(v) localStorage.setItem(k, v); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
 };
+/* 車號不自動填入（避免換車填錯）：存歷史清單供點選，最多 5 台、最近使用排前 */
+function loadPlates(){
+  let list = [];
+  try{ const a = JSON.parse(store.get("claire-plates") || "[]"); if(Array.isArray(a)) list = a; }catch(e){}
+  list = [...new Set(list.map(p => String(p).trim().toUpperCase()).filter(Boolean))].slice(0, 5);
+  const old = store.get("claire-plate").trim().toUpperCase();
+  if(old){
+    if(!list.includes(old)) list = [old, ...list].slice(0, 5);
+    store.set("claire-plates", JSON.stringify(list));
+    store.del("claire-plate");
+  }
+  return list;
+}
+function renderPlateChips(){
+  const list = loadPlates(), wrap = $("plateChips");
+  wrap.innerHTML = "";
+  wrap.style.display = list.length ? "flex" : "none";
+  $("plateHint").textContent = list.length
+    ? "請點選上方歷史車號，或輸入本次車輛車號；填錯被記住的車號點 × 刪除。送出前請確認車號無誤。"
+    : "請輸入本次車輛車號；送出前請確認車號無誤。";
+  list.forEach(p => {
+    const chip = document.createElement("span");
+    chip.className = "plate-chip"; chip.dataset.plate = p;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "plate-main"; b.textContent = p;
+    b.onclick = () => { $("plate").value = p; render(); };
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "plate-del"; del.textContent = "×";
+    del.setAttribute("aria-label", `刪除歷史車號 ${p}`);
+    del.onclick = () => {
+      store.set("claire-plates", JSON.stringify(loadPlates().filter(x => x !== p)));
+      if($("plate").value.trim().toUpperCase() === p) $("plate").value = "";
+      renderPlateChips(); render();
+    };
+    chip.appendChild(b); chip.appendChild(del);
+    wrap.appendChild(chip);
+  });
+}
+function rememberPlate(){
+  const p = $("plate").value.trim().toUpperCase();
+  if(!p) return;
+  const list = [p, ...loadPlates().filter(x => x !== p)].slice(0, 5);
+  store.set("claire-plates", JSON.stringify(list));
+  renderPlateChips();
+}
 function remember(){
   store.set("claire-name", $("name").value.trim());
-  store.set("claire-plate", $("plate").value.trim().toUpperCase());
   store.set("claire-phone", $("phone").value.trim());
+  rememberPlate();
 }
 function restoreSaved(){
   const n = store.get("claire-name");
@@ -188,12 +243,12 @@ function restoreSaved(){
     $("name").value = n;
     $("nameHint").textContent = `已帶入上次填寫的姓名「${n}」，請確認是本名；如果不是，請改成本名。`;
   }
-  const plate = store.get("claire-plate"), phone = store.get("claire-phone");
-  if(plate && !$("plate").value) $("plate").value = plate;
+  renderPlateChips();
+  const phone = store.get("claire-phone");
   if(phone && !$("phone").value) $("phone").value = phone;
-  if(plate || phone){
+  if(phone){
     $("savedHint").style.display = "block";
-    $("savedHint").textContent = "已帶入上次填寫的車號／電話，請確認本次車輛與電話無誤，換車請改車號。";
+    $("savedHint").textContent = "已帶入上次填寫的電話，請確認無誤。";
   }
 }
 
@@ -299,17 +354,28 @@ function render(){
   const unknown = $("lastUnknown").checked;
   $("lastKm").disabled = unknown;
   $("lastDate").disabled = unknown;
+  document.querySelectorAll(".plate-chip").forEach(el =>
+    el.classList.toggle("sel", el.dataset.plate === val("plate").toUpperCase()));
   const ok = valid();
   $("submit").disabled = !ok;
-  $("preview").textContent = ok ? messageText()
-    : "填好上方欄位後，這裡會顯示將傳給 Claire 的訊息。請確認無誤再送出。";
+  if(ok){
+    const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    $("preview").innerHTML = esc(messageText()).replace(/^車號--(.+)$/m,
+      (m, p) => `車號--<span class="preview-plate">${p}</span>`);
+  } else {
+    $("preview").textContent = "填好上方欄位後，這裡會顯示將傳給 Claire 的訊息。請確認無誤再送出。";
+  }
 }
 
 document.querySelectorAll("input, textarea").forEach(el => {
   el.addEventListener("input", render);
   el.addEventListener("change", render);
 });
-["name", "plate", "phone"].forEach(id => $(id).addEventListener("change", remember));
+/* 姓名／電話離開欄位即記住；車號只在送出／複製成功時進歷史清單 */
+["name", "phone"].forEach(id => $(id).addEventListener("change", () => {
+  store.set("claire-name", $("name").value.trim());
+  store.set("claire-phone", $("phone").value.trim());
+}));
 restoreSaved();
 render();
 
