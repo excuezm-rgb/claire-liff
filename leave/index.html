@@ -6,30 +6,30 @@
 <title>請假申請｜Claire</title>
 <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
-  :root{--accent:#06c755;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--bg:#f7f8f7;--card:#fff;--danger:#dc2626}
+  :root{--blue:#003399;--green:#003399;--accent:#003399;--ink:#111;--muted:#555;--line:#111;--bg:#fff;--card:#fff;--danger:#dc2626}
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink)}
-  main{max-width:520px;margin:0 auto;padding:20px 16px 110px}
-  h1{font-size:22px;margin:4px 0 6px}
-  .sub{color:var(--muted);font-size:14px;line-height:1.6;margin:0 0 16px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-  label{display:block;font-weight:600;font-size:15px;margin:0 0 8px}
+  main{max-width:520px;margin:0 auto;padding:0 16px 110px}
+  h1{font-size:20px;margin:0 -16px 16px;padding:15px 16px;background:var(--blue);color:#fff;text-align:center;font-weight:700}
+  .sub{color:#333;font-size:14px;line-height:1.6;margin:0 0 16px}
+  .card{background:var(--card);border:1.5px solid #111;border-radius:4px;padding:16px;margin-bottom:14px}
+  label{display:block;font-weight:700;color:#111;font-size:15px;margin:0 0 8px}
   label.mt{margin-top:16px}
-  input[type=text],input[type=date],input[type=month],textarea{width:100%;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;font-family:inherit;background:#fff}
+  input[type=text],input[type=date],input[type=month],textarea{width:100%;font-size:17px;padding:12px;border:1.5px solid #111;border-radius:4px;font-family:inherit;background:#fff}
   textarea{min-height:72px;resize:vertical}
   .hint{color:var(--muted);font-size:13px;line-height:1.6;margin-top:8px}
   .checks{display:flex;flex-wrap:wrap;gap:8px}
-  .check{border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:15px;cursor:pointer;background:#fff}
+  .check{border:1.5px solid #111;border-radius:4px;padding:9px 16px;font-size:15px;cursor:pointer;background:#fff}
   .check input{display:none}
   .check.sel{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .cal-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
   .cal-head .month{font-size:17px;font-weight:700}
-  .cal-nav{border:1px solid var(--line);background:#fff;border-radius:10px;font-size:16px;padding:6px 14px;cursor:pointer}
+  .cal-nav{border:1.5px solid #111;background:#fff;border-radius:4px;font-size:16px;padding:6px 14px;cursor:pointer}
   .cal-nav:disabled{opacity:.3;cursor:default}
   .week,.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
   .week div{color:var(--muted);font-size:13px;padding:4px 0}
-  .day{aspect-ratio:1;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:16px;cursor:pointer;padding:2px 0 0;line-height:1.15;color:var(--ink)}
+  .day{aspect-ratio:1;border:1px solid #111;background:#fff;border-radius:4px;font-size:16px;cursor:pointer;padding:2px 0 0;line-height:1.15;color:var(--ink)}
   .day small{display:block;font-size:11px;color:var(--muted)}
   .day.rest{background:#f3f4f6;color:var(--muted)}
   .day.sel{border:3px solid var(--accent);font-weight:700;box-shadow:inset 0 0 0 1px #fff}
@@ -37,20 +37,20 @@
   .day.sel.plain small{color:#fff}
   .day:disabled{opacity:.3;cursor:default}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-  .chip{background:#e8f9ef;border:1px solid #b7ebc9;color:#047857;border-radius:999px;padding:5px 12px;font-size:14px}
+  .chip{background:#e6edf7;border:1px solid var(--blue);color:var(--blue);border-radius:4px;padding:5px 12px;font-size:14px}
   .empty{color:var(--muted);font-size:14px}
   .legend{color:var(--muted);font-size:13px;line-height:1.6;margin-top:8px}
-  .warn{background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.7;margin-top:12px}
+  .warn{background:#fef2f2;border:1px solid #fecaca;border-radius:4px;padding:12px 14px;font-size:15px;line-height:1.7;margin-top:12px}
   .warn b{color:var(--danger)}
-  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1.5px solid #111;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
   .bar .inner{max-width:520px;margin:0 auto}
-  button.primary{width:100%;background:var(--accent);color:#fff;border:0;border-radius:12px;font-size:17px;font-weight:700;padding:15px;cursor:pointer}
-  button.primary:disabled{background:#c9d1cb;cursor:default}
-  button.ghost{width:100%;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;font-size:15px;padding:12px;cursor:pointer;margin-top:10px}
+  button.primary{width:100%;background:var(--blue);color:#fff;border:1.5px solid var(--blue);border-radius:4px;font-size:17px;font-weight:700;padding:15px;cursor:pointer}
+  button.primary:disabled{background:#9aa5b1;border-color:#9aa5b1;cursor:default}
+  button.ghost{width:100%;background:#fff;color:#111;border:1.5px solid #111;border-radius:4px;font-size:15px;padding:12px;cursor:pointer;margin-top:10px}
   #status{font-size:14px;line-height:1.6;margin-top:10px;white-space:pre-wrap}
   #status.err{color:var(--danger)}
-  #preview{display:block;background:#f3f4f6;border-radius:10px;padding:12px;font-size:14px;white-space:pre-wrap;line-height:1.7;margin-top:10px}
-  .demo{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px;display:none}
+  #preview{display:block;background:#f2f2f2;border:1px solid #111;border-radius:4px;padding:12px;font-size:14px;white-space:pre-wrap;line-height:1.7;margin-top:10px}
+  .demo{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:4px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px;display:none}
 </style>
 </head>
 <body>
