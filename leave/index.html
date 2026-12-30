@@ -23,6 +23,23 @@
   .check input{display:none}
   .check.sel{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .cal-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+  .cal-head .month{font-size:17px;font-weight:700}
+  .cal-nav{border:1px solid var(--line);background:#fff;border-radius:10px;font-size:16px;padding:6px 14px;cursor:pointer}
+  .cal-nav:disabled{opacity:.3;cursor:default}
+  .week,.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+  .week div{color:var(--muted);font-size:13px;padding:4px 0}
+  .day{aspect-ratio:1;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:16px;cursor:pointer;padding:2px 0 0;line-height:1.15;color:var(--ink)}
+  .day small{display:block;font-size:11px;color:var(--muted)}
+  .day.rest{background:#f3f4f6;color:var(--muted)}
+  .day.sel{border:3px solid var(--accent);font-weight:700;box-shadow:inset 0 0 0 1px #fff}
+  .day.sel.plain{background:var(--accent);color:#fff}
+  .day.sel.plain small{color:#fff}
+  .day:disabled{opacity:.3;cursor:default}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .chip{background:#e8f9ef;border:1px solid #b7ebc9;color:#047857;border-radius:999px;padding:5px 12px;font-size:14px}
+  .empty{color:var(--muted);font-size:14px}
+  .legend{color:var(--muted);font-size:13px;line-height:1.6;margin-top:8px}
   .warn{background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.7;margin-top:12px}
   .warn b{color:var(--danger)}
   .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
@@ -60,11 +77,15 @@
       <label class="check"><input type="checkbox" id="wholeMonth">一個月正班（整月請假）</label>
     </div>
     <div id="rangeWrap" style="margin-top:12px">
-      <div class="row">
-        <input id="start" type="date" aria-label="請假開始日期">
-        <input id="end" type="date" aria-label="請假結束日期">
+      <div class="cal-head">
+        <button class="cal-nav" id="prevMonth" type="button" aria-label="上個月">‹</button>
+        <div class="month" id="monthTitle"></div>
+        <button class="cal-nav" id="nextMonth" type="button" aria-label="下個月">›</button>
       </div>
-      <p class="hint">左邊是開始日期，右邊是結束日期；只請一天的話，兩邊選同一天。</p>
+      <div class="week"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+      <div class="days" id="days"></div>
+      <div class="chips" id="chips"><span class="empty">尚未選擇日期（可多選）</span></div>
+      <p class="legend" id="calHint">填好姓名後，行事曆會帶入您的班表配色：彩色是正班、「休」是休假日。點選要請假的日期（綠框為已選）。</p>
     </div>
     <div id="monthWrap" style="display:none;margin-top:12px">
       <input id="month" type="month" aria-label="請假月份">
@@ -88,6 +109,7 @@
   <button class="primary" id="submit" type="button" disabled>送出申請</button>
 </div></div>
 
+<script src="schedule-data.js"></script>
 <script>
 "use strict";
 /* ===== 設定：LIFF app 建立後只需改這一行（LIFF ID 不是密鑰，可公開） ===== */
@@ -97,13 +119,116 @@ const $ = id => document.getElementById(id);
 let liffReady = false, inClient = false;
 const val = id => $(id).value.trim();
 const type = () => { const el = document.querySelector('input[name="type"]:checked'); return el ? el.value : ""; };
+const pad = n => String(n).padStart(2, "0");
 
+/* ===== 行事曆（當月＋下個月，多選）＋班表配色 =====
+   配色資料 schedule-data.js：姓名 SHA-256 雜湊為 key，每日狀態代碼字串，
+   頁面不含姓名班表明文。彩色=正班、小寫字母/r=休、w=非正班排班、.=空白 */
+function taipeiNow(){
+  return new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Taipei"}));
+}
+const now = taipeiNow();
+const todayISO = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+const months = [0, 1].map(i => {
+  const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+  return {y: d.getFullYear(), m: d.getMonth() + 1};
+});
+let viewIdx = 0;                 // 目前顯示月份（0=當月，1=下個月）
+const selected = new Set();      // 已選日期 ISO 字串，可跨月
+let myCodes = null;              // 命中班表時：[當月代碼, 下個月代碼]
+
+function monthKey(i){ return `${months[i].y}-${pad(months[i].m)}`; }
+function dataIdx(i){
+  const sd = window.SCHEDULE_DATA;
+  return sd ? sd.months.indexOf(monthKey(i)) : -1;
+}
+function dayCode(i, d){
+  if(!myCodes) return ".";
+  const di = dataIdx(i);
+  if(di < 0 || !myCodes[di]) return ".";
+  return myCodes[di][d - 1] || ".";
+}
+function buildCalendar(){
+  const {y, m} = months[viewIdx];
+  $("monthTitle").textContent = `${y} 年 ${m} 月${viewIdx === 0 ? "（當月）" : "（下個月）"}`;
+  $("prevMonth").disabled = viewIdx === 0;
+  $("nextMonth").disabled = viewIdx === months.length - 1;
+  const firstDow = new Date(y, m - 1, 1).getDay();
+  const lastDay = new Date(y, m, 0).getDate();
+  const box = $("days");
+  box.innerHTML = "";
+  for(let i = 0; i < firstDow; i++) box.appendChild(document.createElement("span"));
+  const palette = (window.SCHEDULE_DATA && window.SCHEDULE_DATA.palette) || {};
+  for(let d = 1; d <= lastDay; d++){
+    const iso = `${y}-${pad(m)}-${pad(d)}`;
+    const code = dayCode(viewIdx, d);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "day";
+    b.setAttribute("aria-label", iso);
+    let label = "";
+    if(code === "r" || (code >= "a" && code <= "z")){ label = "休"; b.classList.add("rest"); }
+    const color = palette[code.toUpperCase()];
+    if(color && code !== "r" && code !== "w" && code !== "."){
+      b.style.background = color;
+      b.classList.remove("rest");
+    }
+    if(!color) b.classList.add("plain");
+    if(selected.has(iso)) b.classList.add("sel");
+    b.innerHTML = label ? `${d}<small>${label}</small>` : `${d}`;
+    if(iso < todayISO) b.disabled = true;
+    b.onclick = () => {
+      selected.has(iso) ? selected.delete(iso) : selected.add(iso);
+      render();
+    };
+    box.appendChild(b);
+  }
+}
+$("prevMonth").onclick = () => { if(viewIdx > 0){ viewIdx--; render(); } };
+$("nextMonth").onclick = () => { if(viewIdx < months.length - 1){ viewIdx++; render(); } };
+
+/* 姓名雜湊比對班表（不傳送、不儲存姓名） */
+let lookupSeq = 0;
+async function lookupSchedule(){
+  const seq = ++lookupSeq;
+  const name = val("name").replace(/[\s　]/g, "");
+  const sd = window.SCHEDULE_DATA;
+  if(!name || !sd || !window.crypto || !crypto.subtle){
+    myCodes = null;
+    if(name && !sd) $("calHint").textContent = "班表配色資料未載入，仍可直接選日期。";
+    render(); return;
+  }
+  try{
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name));
+    if(seq !== lookupSeq) return;
+    const key = [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
+    myCodes = sd.people[key] || null;
+    $("calHint").textContent = myCodes
+      ? "已帶入您的班表配色：彩色是正班、「休」是休假日。點選要請假的日期（綠框為已選）。"
+      : "查無班表配色，請確認姓名與班表一致（非班表人員仍可直接選日期申請）。";
+  }catch(e){ myCodes = null; }
+  render();
+}
+
+function sortedDates(){ return [...selected].sort(); }
 function periodText(){
   if($("wholeMonth").checked) return val("month") ? `${val("month")} 一個月正班` : "";
-  if(val("start") && val("end")){
-    return val("start") === val("end") ? val("start") : `${val("start")}～${val("end")}`;
+  const dates = sortedDates();
+  if(!dates.length) return "";
+  /* 連續日期合併成區間：2027-01-15～2027-01-16、2027-01-20 */
+  const parts = [];
+  let start = dates[0], prev = dates[0];
+  const nextDay = iso => {
+    const d = new Date(iso + "T00:00:00");
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  };
+  for(let i = 1; i <= dates.length; i++){
+    if(i < dates.length && dates[i] === nextDay(prev)){ prev = dates[i]; continue; }
+    parts.push(start === prev ? start : `${start}～${prev}`);
+    if(i < dates.length){ start = prev = dates[i]; }
   }
-  return "";
+  return parts.join("、");
 }
 
 function messageText(){
@@ -118,13 +243,18 @@ function messageText(){
 function valid(){
   if(!val("name") || !type()) return false;
   if($("wholeMonth").checked) return !!val("month");
-  return !!(val("start") && val("end") && val("end") >= val("start"));
+  return selected.size > 0;
 }
 
 function render(){
   const whole = $("wholeMonth").checked;
   $("rangeWrap").style.display = whole ? "none" : "block";
   $("monthWrap").style.display = whole ? "block" : "none";
+  buildCalendar();
+  const dates = sortedDates();
+  $("chips").innerHTML = dates.length
+    ? dates.map(iso => `<span class="chip">${Number(iso.slice(5,7))}/${Number(iso.slice(8,10))}</span>`).join("")
+    : `<span class="empty">尚未選擇日期（可多選）</span>`;
   document.querySelectorAll(".check").forEach(el => {
     const input = el.querySelector("input");
     el.classList.toggle("sel", !!(input && input.checked));
@@ -138,6 +268,11 @@ function render(){
 document.querySelectorAll("input, textarea").forEach(el => {
   el.addEventListener("input", render);
   el.addEventListener("change", render);
+});
+let nameTimer = null;
+$("name").addEventListener("input", () => {
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(lookupSchedule, 250);
 });
 render();
 
@@ -184,6 +319,7 @@ $("submit").onclick = async () => {
           $("name").value = p.displayName;
           $("nameHint").textContent = `已帶入 LINE 顯示名稱「${p.displayName}」。如果這不是本名，請改成本名，主管才知道是誰。`;
           render();
+          lookupSchedule();
         }
       }catch(e){ /* profile 取得失敗不阻擋填表 */ }
     } else if(inClient){
