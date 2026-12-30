@@ -73,11 +73,12 @@
   <section class="card">
     <label for="name">姓名（請填本名，與班表一致）<span class="req">必須</span></label>
     <input id="name" type="text" autocomplete="name" placeholder="例如：王小明">
-    <p class="hint" id="nameHint">會先帶入您的 LINE 顯示名稱；如果顯示名稱不是本名，請改成本名。</p>
+    <p class="hint" id="nameHint">會先帶入上次填寫的姓名，沒有紀錄時帶入 LINE 顯示名稱；請確認是本名，不是本名請改成本名。</p>
     <label class="mt" for="plate">車號<span class="req">必須</span></label>
     <input id="plate" type="text" placeholder="例如：543-JD" autocapitalize="characters">
     <label class="mt" for="phone">聯絡電話<span class="req">必須</span></label>
     <input id="phone" type="tel" autocomplete="tel" placeholder="例如：0912-345678">
+    <p class="hint" id="savedHint" style="display:none"></p>
   </section>
 
   <section class="card">
@@ -170,6 +171,32 @@ const LIFF_ID = "2013281645-tH8fHdIg";
 
 const $ = id => document.getElementById(id);
 let liffReady = false, inClient = false;
+/* 記住上次填寫的姓名：localStorage 三頁同網域共用，下次自動帶入；
+   清除快取會消失，不保證永久。開頁優先帶入上次姓名，沒有才帶 LINE 顯示名稱 */
+const store = {
+  get(k){ try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } },
+  set(k, v){ try{ if(v) localStorage.setItem(k, v); }catch(e){} }
+};
+function remember(){
+  store.set("claire-name", $("name").value.trim());
+  store.set("claire-plate", $("plate").value.trim().toUpperCase());
+  store.set("claire-phone", $("phone").value.trim());
+}
+function restoreSaved(){
+  const n = store.get("claire-name");
+  if(n && !$("name").value){
+    $("name").value = n;
+    $("nameHint").textContent = `已帶入上次填寫的姓名「${n}」，請確認是本名；如果不是，請改成本名。`;
+  }
+  const plate = store.get("claire-plate"), phone = store.get("claire-phone");
+  if(plate && !$("plate").value) $("plate").value = plate;
+  if(phone && !$("phone").value) $("phone").value = phone;
+  if(plate || phone){
+    $("savedHint").style.display = "block";
+    $("savedHint").textContent = "已帶入上次填寫的車號／電話，請確認本次車輛與電話無誤，換車請改車號。";
+  }
+}
+
 const val = id => $(id).value.trim();
 const radio = name => { const el = document.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ""; };
 
@@ -282,6 +309,8 @@ document.querySelectorAll("input, textarea").forEach(el => {
   el.addEventListener("input", render);
   el.addEventListener("change", render);
 });
+["name", "plate", "phone"].forEach(id => $(id).addEventListener("change", remember));
+restoreSaved();
 render();
 
 function setStatus(t, err){ $("status").textContent = t; $("status").className = err ? "err" : ""; }
@@ -289,6 +318,7 @@ function setStatus(t, err){ $("status").textContent = t; $("status").className =
 $("copyBtn").onclick = async () => {
   if(!valid()){ setStatus("請先把必填欄位填完，再複製。", true); return; }
   try{ await navigator.clipboard.writeText(messageText());
+    remember();
     setStatus("已複製。請回到 Claire 聊天室貼上送出。");
   }catch(e){ setStatus("複製失敗，請長按上方內容手動複製。", true); }
 };
@@ -302,6 +332,7 @@ $("submit").onclick = async () => {
   $("submit").disabled = true; setStatus("送出中…");
   try{
     await liff.sendMessages([{type:"text", text}]);
+    remember();
     setStatus("已送出，已收到，等候核准安排。");
     setTimeout(() => liff.closeWindow(), 1200);
   }catch(e){
