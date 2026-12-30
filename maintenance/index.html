@@ -157,6 +157,7 @@
       <input id="wishStart" type="date" aria-label="希望開始日期">
       <input id="wishEnd" type="date" aria-label="希望結束日期">
     </div>
+    <p class="hint">最早可選今天，不能選過去的日期；結束日期不能早於開始日期。</p>
     <label class="mt" for="mntNote">補充說明（選填）</label>
     <textarea id="mntNote" placeholder="例如：順便檢查煞車來令片"></textarea>
   </section>
@@ -307,6 +308,11 @@ function messageText(){
   return lines.join("\n");
 }
 
+function taipeiToday(){
+  const t = new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Taipei"}));
+  return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+}
+
 function valid(){
   if(!val("name") || !val("plate") || !val("phone")) return false;
   const d = radio("drive");
@@ -325,9 +331,8 @@ function valid(){
     if(!val("nowKm") || !val("wishStart") || !val("wishEnd")) return false;
     if(Number(val("nowKm")) < 0) return false;
     if(val("lastKm") && Number(val("lastKm")) < 0) return false;
-    const t = new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Taipei"}));
-    const today = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
-    return val("wishStart") >= today && val("wishEnd") >= val("wishStart");
+    const today = taipeiToday();
+    return val("wishStart") >= today && val("wishEnd") >= today && val("wishEnd") >= val("wishStart");
   }
   /* 無法行駛：上方已檢查拖吊／位置／狀況，齊全即可送出 */
   return d === "unable";
@@ -354,6 +359,10 @@ function render(){
   const unknown = $("lastUnknown").checked;
   $("lastKm").disabled = unknown;
   $("lastDate").disabled = unknown;
+  /* 希望日期區間最早只能選申請當日（Asia/Taipei），結束不早於開始 */
+  const today = taipeiToday();
+  $("wishStart").min = today;
+  $("wishEnd").min = val("wishStart") >= today ? val("wishStart") : today;
   document.querySelectorAll(".plate-chip").forEach(el =>
     el.classList.toggle("sel", el.dataset.plate === val("plate").toUpperCase()));
   const ok = valid();
