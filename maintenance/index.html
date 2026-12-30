@@ -241,7 +241,8 @@ function valid(){
     if(!val("nowKm") || !val("wishStart") || !val("wishEnd")) return false;
     return val("wishEnd") >= val("wishStart");
   }
-  return false;
+  /* 無法行駛：上方已檢查拖吊／位置／狀況，齊全即可送出 */
+  return d === "unable";
 }
 
 function render(){
