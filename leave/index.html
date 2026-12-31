@@ -32,6 +32,10 @@
   .day{aspect-ratio:1;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:16px;cursor:pointer;padding:2px 0 0;line-height:1.15;color:var(--ink)}
   .day small{display:block;font-size:11px;color:var(--muted)}
   .day.rest{background:#f3f4f6;color:var(--muted)}
+  .day.nonwork{background:#e5e7eb;color:#9ca3af;border-style:dashed;cursor:not-allowed}
+  .day.nonwork small{color:#9ca3af;font-size:10px}
+  .day.overtime{background:#f3f4f6}
+  .day.overtime small{font-size:10px}
   .day.sel{border:3px solid var(--accent);font-weight:700;box-shadow:inset 0 0 0 1px #fff}
   .day.sel.plain{background:var(--accent);color:#fff}
   .day.sel.plain small{color:#fff}
@@ -154,6 +158,7 @@ const months = [0, 1].map(i => {
 let viewIdx = 0;                 // 目前顯示月份（0=當月，1=下個月）
 const selected = new Set();      // 已選日期 ISO 字串，可跨月
 let myCodes = null;              // 命中班表時：[當月代碼, 下個月代碼]
+let myDayShift = false;          // 常日班（不在 A/B 班）：正班只有平日，假日非正班不需請假
 
 function monthKey(i){ return `${months[i].y}-${pad(months[i].m)}`; }
 function dataIdx(i){
@@ -165,6 +170,50 @@ function dayCode(i, d){
   const di = dataIdx(i);
   if(di < 0 || !myCodes[di]) return ".";
   return myCodes[di][d - 1] || ".";
+}
+/* 有正班色的代碼（大寫=正班、小寫=正班日標休）；r=休、w=非正班排班、.=空白 */
+function isColored(code){
+  const palette = (window.SCHEDULE_DATA && window.SCHEDULE_DATA.palette) || {};
+  return !!palette[code.toUpperCase()] && code !== "r" && code !== "w" && code !== ".";
+}
+/* 常日班判定：優先用資料檔 dayShift 名單；舊資料沒有名單時，
+   以「正班色只出現在平日」型態推定（A/B 班正班含週末） */
+function detectDayShift(key){
+  const sd = window.SCHEDULE_DATA;
+  if(sd && Array.isArray(sd.dayShift)) return sd.dayShift.includes(key);
+  if(!myCodes || !sd) return false;
+  let colored = 0;
+  for(let i = 0; i < months.length; i++){
+    const di = dataIdx(i);
+    if(di < 0 || !myCodes[di]) continue;
+    const {y, m} = months[i];
+    for(let d = 1; d <= myCodes[di].length; d++){
+      if(!isColored(myCodes[di][d - 1])) continue;
+      colored++;
+      const dow = new Date(y, m - 1, d).getDay();
+      if(dow === 0 || dow === 6) return false;
+    }
+  }
+  return colored >= 10;
+}
+/* 該月有班表資料才判斷非正班（資料未建的月份全為空白，不可誤擋） */
+function monthHasColor(i){
+  if(!myCodes) return false;
+  const di = dataIdx(i);
+  if(di < 0 || !myCodes[di]) return false;
+  return [...myCodes[di]].some(isColored);
+}
+/* 常日班已選到非正班假日時移除（換姓名後重新比對用） */
+function pruneNonwork(){
+  if(!myDayShift) return 0;
+  let removed = 0;
+  for(const iso of [...selected]){
+    const i = months.findIndex(({y, m}) => iso.startsWith(`${y}-${pad(m)}-`));
+    if(i < 0 || !monthHasColor(i)) continue;
+    const code = dayCode(i, Number(iso.slice(8, 10)));
+    if(code === "." || code === "r"){ selected.delete(iso); removed++; }
+  }
+  return removed;
 }
 function buildCalendar(){
   const {y, m} = months[viewIdx];
@@ -192,10 +241,26 @@ function buildCalendar(){
       b.classList.remove("rest");
     }
     if(!color) b.classList.add("plain");
+    /* 常日班：假日非正班（空白/休）標灰不可選；假日加班（w）標示但仍可選 */
+    const nonwork = myDayShift && monthHasColor(viewIdx) && (code === "." || code === "r");
+    if(nonwork){
+      b.classList.remove("plain", "rest");
+      b.classList.add("nonwork");
+      b.setAttribute("aria-disabled", "true");
+      label = "非正班";
+    } else if(myDayShift && code === "w"){
+      b.classList.remove("plain");
+      b.classList.add("overtime");
+      label = "加班";
+    }
     if(selected.has(iso)) b.classList.add("sel");
     b.innerHTML = label ? `${d}<small>${label}</small>` : `${d}`;
     if(iso < todayISO) b.disabled = true;
     b.onclick = () => {
+      if(nonwork){
+        $("calHint").textContent = "這天是假日非正班，不需請假。常日班請選金色平日正班日期；標「加班」的假日仍可選。";
+        return;
+      }
       selected.has(iso) ? selected.delete(iso) : selected.add(iso);
       render();
     };
@@ -212,7 +277,7 @@ async function lookupSchedule(){
   const name = val("name").replace(/[\s　]/g, "");
   const sd = window.SCHEDULE_DATA;
   if(!name || !sd || !window.crypto || !crypto.subtle){
-    myCodes = null;
+    myCodes = null; myDayShift = false;
     if(!name) $("calHint").textContent = "填好姓名後，行事曆會帶入您的班表配色：彩色是正班、「休」是休假日。點選要請假的日期（綠框為已選）。";
     else if(!sd) $("calHint").textContent = "班表配色資料未載入，仍可直接選日期。";
     render(); return;
@@ -222,10 +287,15 @@ async function lookupSchedule(){
     if(seq !== lookupSeq) return;
     const key = [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
     myCodes = sd.people[key] || null;
-    $("calHint").textContent = myCodes
-      ? "已帶入您的班表配色：彩色是正班、「休」是休假日。點選要請假的日期（綠框為已選）。"
-      : "查無班表配色，請確認姓名與班表一致（非班表人員仍可直接選日期申請）。";
-  }catch(e){ myCodes = null; }
+    myDayShift = !!myCodes && detectDayShift(key);
+    const removed = pruneNonwork();
+    $("calHint").textContent = !myCodes
+      ? "查無班表配色，請確認姓名與班表一致（非班表人員仍可直接選日期申請）。"
+      : myDayShift
+        ? "您是常日班：金色平日是正班，請假選金色日期；灰色假日非正班，不需請假（不可選）；標「加班」的假日仍可選。"
+          + (removed ? `已移除 ${removed} 個先前選到的非正班日期。` : "")
+        : "已帶入您的班表配色：彩色是正班、「休」是休假日。點選要請假的日期（綠框為已選）。";
+  }catch(e){ myCodes = null; myDayShift = false; }
   render();
 }
 
