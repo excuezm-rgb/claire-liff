@@ -94,7 +94,7 @@
     </div>
     <div id="monthWrap" style="display:none;margin-top:12px">
       <input id="month" type="month" aria-label="請假月份">
-      <p class="hint">整個月請假請選月份，不用逐日申請。</p>
+      <p class="hint">整個月請假請選月份（可選未來 6 個月內），不用逐日申請。</p>
     </div>
 
     <label class="mt" for="reason">原因（選填）</label>
@@ -143,7 +143,7 @@ const val = id => $(id).value.trim();
 const type = () => { const el = document.querySelector('input[name="type"]:checked'); return el ? el.value : ""; };
 const pad = n => String(n).padStart(2, "0");
 
-/* ===== 行事曆（當月＋下個月，多選）＋班表配色 =====
+/* ===== 行事曆（當月＋未來 6 個月，多選）＋班表配色 =====
    配色資料 schedule-data.js：姓名 SHA-256 雜湊為 key，每日狀態代碼字串，
    頁面不含姓名班表明文。彩色=正班、小寫字母/r=休、w=非正班排班、.=空白 */
 function taipeiNow(){
@@ -151,13 +151,13 @@ function taipeiNow(){
 }
 const now = taipeiNow();
 const todayISO = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
-const months = [0, 1].map(i => {
+const months = [0, 1, 2, 3, 4, 5, 6].map(i => {
   const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
   return {y: d.getFullYear(), m: d.getMonth() + 1};
 });
-let viewIdx = 0;                 // 目前顯示月份（0=當月，1=下個月）
+let viewIdx = 0;                 // 目前顯示月份（0=當月，6=未來第 6 個月）
 const selected = new Set();      // 已選日期 ISO 字串，可跨月
-let myCodes = null;              // 命中班表時：[當月代碼, 下個月代碼]
+let myCodes = null;              // 命中班表時：各月代碼陣列（與 SCHEDULE_DATA.months 對齊）
 let myDayShift = false;          // 常日班（不在 A/B 班）：正班只有平日，假日非正班不需請假
 
 function monthKey(i){ return `${months[i].y}-${pad(months[i].m)}`; }
@@ -170,6 +170,45 @@ function dayCode(i, d){
   const di = dataIdx(i);
   if(di < 0 || !myCodes[di]) return ".";
   return myCodes[di][d - 1] || ".";
+}
+/* 假日表：行政院人事行政總處 116 年（2027）政府行政機關辦公日曆表
+   https://www.dgpa.gov.tw/information?uid=30&pid=12982 （115.05.21 公告）
+   下列為平日放假日（含補假/調整放假）；週六日另以星期判斷。
+   每年辦公日曆表公告後需更新此表。2026-12-25 行憲紀念日一併列入。 */
+const HOLIDAYS = new Set([
+  "2026-12-25",
+  "2027-01-01",
+  "2027-02-04","2027-02-05","2027-02-08","2027-02-09","2027-02-10","2027-03-01",
+  "2027-04-05","2027-04-06","2027-04-30","2027-06-09",
+  "2027-09-15","2027-09-28","2027-10-11","2027-10-25","2027-12-24","2027-12-31"
+]);
+function isHolidayISO(iso){
+  const dow = new Date(iso + "T00:00:00").getDay();
+  return dow === 0 || dow === 6 || HOLIDAYS.has(iso);
+}
+/* 該月班表資料是否有任何正班色（判斷「班表未出」） */
+function monthDataHasColor(i){
+  const sd = window.SCHEDULE_DATA;
+  const di = dataIdx(i);
+  if(!sd || di < 0) return false;
+  return Object.values(sd.people).some(codes => codes[di] && [...codes[di]].some(isColored));
+}
+/* 本人該月是否有班表紀錄（全空白視同無紀錄） */
+function personMonthHasData(i){
+  if(!myCodes) return false;
+  const di = dataIdx(i);
+  if(di < 0 || !myCodes[di]) return false;
+  return [...myCodes[di]].some(ch => ch !== ".");
+}
+/* 常日班該日是否非正班：有班表紀錄依代碼（空白/休）；無紀錄（班表未出或
+   非班表人員假設常日班）依 116 年辦公日曆表假日判斷 */
+function isNonworkDay(i, d){
+  if(!myDayShift) return false;
+  if(personMonthHasData(i)){
+    const code = dayCode(i, d);
+    return code === "." || code === "r";
+  }
+  return isHolidayISO(`${months[i].y}-${pad(months[i].m)}-${pad(d)}`);
 }
 /* 有正班色的代碼（大寫=正班、小寫=正班日標休）；r=休、w=非正班排班、.=空白 */
 function isColored(code){
@@ -209,15 +248,14 @@ function pruneNonwork(){
   let removed = 0;
   for(const iso of [...selected]){
     const i = months.findIndex(({y, m}) => iso.startsWith(`${y}-${pad(m)}-`));
-    if(i < 0 || !monthHasColor(i)) continue;
-    const code = dayCode(i, Number(iso.slice(8, 10)));
-    if(code === "." || code === "r"){ selected.delete(iso); removed++; }
+    if(i < 0) continue;
+    if(isNonworkDay(i, Number(iso.slice(8, 10)))){ selected.delete(iso); removed++; }
   }
   return removed;
 }
 function buildCalendar(){
   const {y, m} = months[viewIdx];
-  $("monthTitle").textContent = `${y} 年 ${m} 月${viewIdx === 0 ? "（當月）" : "（下個月）"}`;
+  $("monthTitle").textContent = `${y} 年 ${m} 月${viewIdx === 0 ? "（當月）" : ""}${monthDataHasColor(viewIdx) ? "" : "（班表未出）"}`;
   $("prevMonth").disabled = viewIdx === 0;
   $("nextMonth").disabled = viewIdx === months.length - 1;
   const firstDow = new Date(y, m - 1, 1).getDay();
@@ -242,7 +280,7 @@ function buildCalendar(){
     }
     if(!color) b.classList.add("plain");
     /* 常日班：假日非正班（空白/休）標灰不可選；假日加班（w）標示但仍可選 */
-    const nonwork = myDayShift && monthHasColor(viewIdx) && (code === "." || code === "r");
+    const nonwork = isNonworkDay(viewIdx, d);
     if(nonwork){
       b.classList.remove("plain", "rest");
       b.classList.add("nonwork");
@@ -258,7 +296,7 @@ function buildCalendar(){
     if(iso < todayISO) b.disabled = true;
     b.onclick = () => {
       if(nonwork){
-        $("calHint").textContent = "這天是假日非正班，不需請假。常日班請選金色平日正班日期；標「加班」的假日仍可選。";
+        $("calHint").textContent = "這天是假日非正班，不需請假。常日班請選平日正班日期；標「加班」的假日仍可選。";
         return;
       }
       selected.has(iso) ? selected.delete(iso) : selected.add(iso);
@@ -287,12 +325,14 @@ async function lookupSchedule(){
     if(seq !== lookupSeq) return;
     const key = [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
     myCodes = sd.people[key] || null;
-    myDayShift = !!myCodes && detectDayShift(key);
+    /* 名字不在班表＝假設常日班（行政人員，Paul 2026-12-31） */
+    myDayShift = myCodes ? detectDayShift(key) : true;
     const removed = pruneNonwork();
     $("calHint").textContent = !myCodes
-      ? "查無班表配色，請確認姓名與班表一致（非班表人員仍可直接選日期申請）。"
+      ? "查無班表，依常日班處理：平日可選，灰色假日（依人事行政總處辦公日曆表）非正班、不需請假。姓名若與班表不一致請改成本名。"
+        + (removed ? `已移除 ${removed} 個先前選到的假日日期。` : "")
       : myDayShift
-        ? "您是常日班：金色平日是正班，請假選金色日期；灰色假日非正班，不需請假（不可選）；標「加班」的假日仍可選。"
+        ? "您是常日班：平日是正班，請假選平日日期；灰色假日非正班，不需請假（不可選）；標「加班」的假日仍可選。班表未出的月份依辦公日曆表假日標灰。"
           + (removed ? `已移除 ${removed} 個先前選到的非正班日期。` : "")
         : "已帶入您的班表配色：彩色是正班、「休」是休假日。點選要請假的日期（綠框為已選）。";
   }catch(e){ myCodes = null; myDayShift = false; }
@@ -331,7 +371,7 @@ function messageText(){
 
 function valid(){
   if(!val("name") || !type()) return false;
-  if($("wholeMonth").checked) return !!val("month") && val("month") >= todayISO.slice(0, 7);
+  if($("wholeMonth").checked) return !!val("month") && val("month") >= todayISO.slice(0, 7) && val("month") <= monthKey(months.length - 1);
   return selected.size > 0;
 }
 
@@ -342,7 +382,7 @@ function render(){
   buildCalendar();
   const dates = sortedDates();
   $("chips").innerHTML = dates.length
-    ? dates.map(iso => `<span class="chip">${Number(iso.slice(5,7))}/${Number(iso.slice(8,10))}</span>`).join("")
+    ? dates.map(iso => `<span class="chip">${iso.slice(2,4)}/${Number(iso.slice(5,7))}/${Number(iso.slice(8,10))}</span>`).join("")
     : `<span class="empty">尚未選擇日期（可多選）</span>`;
   document.querySelectorAll(".check").forEach(el => {
     const input = el.querySelector("input");
@@ -359,6 +399,7 @@ document.querySelectorAll("input, textarea").forEach(el => {
   el.addEventListener("change", render);
 });
 $("month").min = todayISO.slice(0, 7);
+$("month").max = monthKey(months.length - 1);
 let nameTimer = null;
 $("name").addEventListener("input", () => {
   clearTimeout(nameTimer);
